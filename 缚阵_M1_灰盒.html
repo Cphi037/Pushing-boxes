@@ -1052,9 +1052,6 @@ function drawTerrain(s, x, y) {
     ctx.fillRect(X, Y, S, 5);
     ctx.fillStyle = 'rgba(0,0,0,.22)';
     ctx.fillRect(X, Y + S - 7, S, 7);
-    ctx.strokeStyle = 'rgba(200,190,245,.10)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(X + .5, Y + .5, S - 1, S - 1);
   } else {
     ctx.fillStyle = '#141123';
     ctx.fillRect(X, Y, S, S);
@@ -1062,6 +1059,122 @@ function drawTerrain(s, x, y) {
     ctx.lineWidth = 1;
     ctx.strokeRect(X + .5, Y + .5, S - 1, S - 1);
   }
+}
+
+// 岩壁外轮廓：4 连通分组，取并集边界，圆角 + 发光
+function rockOutlineLoops(s) {
+  const seen = new Uint8Array(N);
+  const loops = [];
+  const isRock = (x, y) => x >= 0 && y >= 0 && x < W && y < H && s.cells[ix(x, y)] === ROCK;
+  const key = (x, y) => x + ',' + y;
+
+  for (let sy = 0; sy < H; sy++) {
+    for (let sx = 0; sx < W; sx++) {
+      const si = ix(sx, sy);
+      if (s.cells[si] !== ROCK || seen[si]) continue;
+
+      // 4 连通分组
+      const comp = [];
+      const stack = [[sx, sy]];
+      seen[si] = 1;
+      while (stack.length) {
+        const [x, y] = stack.pop();
+        comp.push([x, y]);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (!isRock(nx, ny)) continue;
+          const ni = ix(nx, ny);
+          if (seen[ni]) continue;
+          seen[ni] = 1;
+          stack.push([nx, ny]);
+        }
+      }
+
+      // 只保留与非岩壁相邻的有向边（顺时针绕格子）
+      const edges = new Map();
+      const addEdge = (x1, y1, x2, y2) => {
+        const k = key(x1, y1);
+        if (!edges.has(k)) edges.set(k, []);
+        edges.get(k).push({ x1, y1, x2, y2 });
+      };
+      for (const [x, y] of comp) {
+        if (!isRock(x, y - 1)) addEdge(x, y, x + 1, y);
+        if (!isRock(x + 1, y)) addEdge(x + 1, y, x + 1, y + 1);
+        if (!isRock(x, y + 1)) addEdge(x + 1, y + 1, x, y + 1);
+        if (!isRock(x - 1, y)) addEdge(x, y + 1, x, y);
+      }
+
+      // 串成闭环
+      const used = new Set();
+      for (const list of edges.values()) {
+        for (const start of list) {
+          if (used.has(start)) continue;
+          const loop = [];
+          let e = start;
+          const startKey = key(e.x1, e.y1);
+          while (e && !used.has(e)) {
+            used.add(e);
+            loop.push({ x: e.x1, y: e.y1 });
+            if (key(e.x2, e.y2) === startKey) break;
+            e = (edges.get(key(e.x2, e.y2)) || []).find(ed => !used.has(ed)) || null;
+          }
+          if (loop.length >= 4) loops.push(loop);
+        }
+      }
+    }
+  }
+  return loops;
+}
+
+function simplifyRockLoop(pts) {
+  const out = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i - 1 + n) % n];
+    const b = pts[i];
+    const c = pts[(i + 1) % n];
+    if ((a.x === b.x && b.x === c.x) || (a.y === b.y && b.y === c.y)) continue;
+    out.push(b);
+  }
+  return out.length >= 3 ? out : pts;
+}
+
+function roundedLoopPath(pts, r) {
+  const n = pts.length;
+  if (n < 3) return;
+  ctx.beginPath();
+  ctx.moveTo((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+  for (let i = 1; i <= n; i++) {
+    const p = pts[i % n], q = pts[(i + 1) % n];
+    ctx.arcTo(p.x, p.y, q.x, q.y, r);
+  }
+  ctx.closePath();
+}
+
+function drawRockOutlines(s) {
+  const loops = rockOutlineLoops(s);
+  if (!loops.length) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const raw of loops) {
+    const pts = simplifyRockLoop(raw).map(p => ({
+      x: PAD + p.x * CELL_PX,
+      y: PAD + p.y * CELL_PX,
+    }));
+    if (pts.length < 3) continue;
+    roundedLoopPath(pts, 8);
+    ctx.strokeStyle = 'rgba(190,175,255,.22)';
+    ctx.lineWidth = 7;
+    ctx.shadowColor = 'rgba(165,145,255,.9)';
+    ctx.shadowBlur = 16;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(245,240,255,.96)';
+    ctx.lineWidth = 2.2;
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawArea(a, now, glow) {
@@ -1699,6 +1812,7 @@ function render(now) {
   const glow = Math.max(0, Math.min(1, a.eff / Math.max(1, s.threshold)));
 
   drawArea(a, now, glow);
+  drawRockOutlines(s);
   drawHull(a, now, glow);
   drawPullFx(now);
   if (s.status === 'play') drawTelegraph(s, now);
@@ -1777,7 +1891,9 @@ function updateLevelLabel() {
 function buildLevelBar() {
   const hint = document.getElementById('helpHint');
   if (hint && LEVELS.length > 1) {
-    hint.textContent = '1–' + LEVELS.length + ' 切换测试关 · R 重开 · L 导出日志 · M 静音 · H 关闭';
+    hint.textContent = '1–' + Math.min(9, LEVELS.length) +
+      (LEVELS.length > 9 ? ' / 0（第 10 关）' : '') +
+      ' 切换测试关 · R 重开 · L 导出日志 · M 静音 · H 关闭';
   }
   if (!el.levelbar || typeof el.levelbar.appendChild !== 'function') return;
   if (LEVELS.length <= 1) { el.levelbar.hidden = true; return; }
@@ -1852,9 +1968,9 @@ window.addEventListener('keydown', (e) => {
 
   if (!el.help.hidden) return;     // 规则面板打开时，屏蔽移动
 
-  // 数字键切测试关（结算界面也可用）
-  if (/^[1-9]$/.test(k)) {
-    const idx = +k - 1;
+  // 数字键切测试关（1–9，0 = 第 10 关；结算界面也可用）
+  if (/^[0-9]$/.test(k)) {
+    const idx = k === '0' ? 9 : (+k - 1);
     if (idx < LEVELS.length) { setLevel(idx); return; }
   }
 
