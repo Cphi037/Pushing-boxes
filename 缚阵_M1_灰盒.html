@@ -217,8 +217,8 @@
   </footer>
 
   <div class="legend">
-    <span><i style="background:#8b7bff"></i>外圈符石</span>
-    <span><i style="background:#3a3358"></i>被包住的符石</span>
+    <span><i style="background:#8a7ad8"></i>外圈符石</span>
+    <span><i style="background:#4f4578"></i>被包住的符石</span>
     <span><i style="background:#ff3b5c"></i>妖兽（外环 = 距扯回）</span>
   </div>
 
@@ -238,7 +238,7 @@
       <ul>
         <li>每 10 步，妖兽会扯回离自己最远的一枚符石，沿它与妖兽连线夹角更小的方向挪 1 格；该方向被挡住则换下一枚。</li>
         <li>步数越接近挣脱上限，妖兽会变深、变大、旋转加快、晃动加剧；最后 25% 步数画面轻震。</li>
-        <li>红色虚线 = 下一次扯回的目标；<b>−N</b> = 这次扯回会损失的面积。</li>
+        <li>红色虚线 = 下一次扯回的目标；临近时以虚线残影显示扯回后的法阵轮廓。</li>
         <li>同一步内：成阵 &gt; 挣脱失败 &gt; 扯回。</li>
       </ul>
 
@@ -1046,12 +1046,15 @@ function stepParticles(dt) {
 function drawTerrain(s, x, y) {
   const X = PAD + x * CELL_PX, Y = PAD + y * CELL_PX, S = CELL_PX;
   if (s.cells[ix(x, y)] === ROCK) {
-    ctx.fillStyle = '#2b2440';
+    ctx.fillStyle = '#443d66';
     ctx.fillRect(X, Y, S, S);
-    ctx.fillStyle = 'rgba(190,175,255,.07)';
+    ctx.fillStyle = 'rgba(222,212,255,.16)';
     ctx.fillRect(X, Y, S, 5);
-    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
     ctx.fillRect(X, Y + S - 7, S, 7);
+    ctx.strokeStyle = 'rgba(200,190,245,.10)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(X + .5, Y + .5, S - 1, S - 1);
   } else {
     ctx.fillStyle = '#141123';
     ctx.fillRect(X, Y, S, S);
@@ -1169,11 +1172,11 @@ function drawNode(n, i, active, now, glow) {
   const r = S * .27 * pulse;
   ctx.translate(X, Y);
   ctx.rotate(Math.PI / 4);
-  ctx.fillStyle = active ? '#4b3f8f' : '#241f38';
+  ctx.fillStyle = active ? '#8a7ad8' : '#4f4578';
   ctx.fillRect(-r, -r, r * 2, r * 2);
   ctx.strokeStyle = active
     ? rgbaOf(mix(162, 255, c), mix(145, 205, c), mix(255, 85, c), 1)
-    : '#4a4168';
+    : '#6f6398';
   ctx.lineWidth = 2 + (active ? 1.1 * c : 0);
   if (active) {
     ctx.shadowColor = rgbaOf(mix(160, 255, c), mix(130, 175, c), mix(255, 60, c), .9);
@@ -1183,7 +1186,7 @@ function drawNode(n, i, active, now, glow) {
   ctx.shadowBlur = 0;
   ctx.rotate(-Math.PI / 4);
 
-  ctx.strokeStyle = active ? 'rgba(235,228,255,.95)' : 'rgba(120,110,150,.6)';
+  ctx.strokeStyle = active ? 'rgba(22,16,44,.92)' : 'rgba(200,190,230,.55)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(0, -r * .55); ctx.lineTo(r * .55, 0);
@@ -1550,7 +1553,7 @@ function drawPreviews(s) {
   }
 }
 
-function drawTelegraph(s, now, effBefore) {
+function drawTelegraph(s, now) {
   const intent = bossIntent(s);
   if (!intent) return;
   const n = s.nodes[intent.i];
@@ -1559,16 +1562,15 @@ function drawTelegraph(s, now, effBefore) {
   const X2 = cx(v.x), Y2 = cy(v.y);
   const pulse = .5 + .5 * Math.sin(now * .007);
 
-  // 扯回后的面积变化（确定性，可直接预告）
+  // 扯回后的法阵轮廓（确定性，可直接预告）
   const sim = cloneState(s);
   sim.nodes[intent.i].x += intent.dx;
   sim.nodes[intent.i].y += intent.dy;
   const simA = analyze(sim);
-  const delta = simA.eff - effBefore;
 
   ctx.save();
 
-  // 快被扯回时，用残影画出扯回后的法阵轮廓，并标出面积变化
+  // 快被扯回时，用残影画出扯回后的法阵轮廓
   const rem = LEVEL.pullEvery - (s.steps % LEVEL.pullEvery);
   const soon = rem <= CFG.escape.telegraphGhostSteps;
   if (soon && simA.poly.length >= 3) {
@@ -1584,7 +1586,6 @@ function drawTelegraph(s, now, effBefore) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  const showDelta = soon;
   ctx.strokeStyle = 'rgba(255,60,92,' + (.25 + .45 * pulse) + ')';
   ctx.lineWidth = 1.6;
   ctx.setLineDash([3, 7]);
@@ -1616,16 +1617,6 @@ function drawTelegraph(s, now, effBefore) {
   ctx.lineTo(ax, ay);
   ctx.stroke();
 
-  // 面积变化标签（放在下方，避免与推动预览的 +N 重叠）
-  if (showDelta && delta !== 0) {
-    ctx.font = '600 10px system-ui,sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = delta < 0 ? '#ff8aa0' : '#c9b4ff';
-    ctx.shadowColor = 'rgba(0,0,0,.9)';
-    ctx.shadowBlur = 6;
-    ctx.fillText('扯回 ' + (delta > 0 ? '+' : '') + delta, X2, Y2 + CELL_PX * .42);
-  }
   ctx.restore();
 }
 
@@ -1710,7 +1701,7 @@ function render(now) {
   drawArea(a, now, glow);
   drawHull(a, now, glow);
   drawPullFx(now);
-  if (s.status === 'play') drawTelegraph(s, now, a.eff);
+  if (s.status === 'play') drawTelegraph(s, now);
   // 爆炸/封印动画期间由对应轮廓代替本体
   const burstOwnsBoss = (s.status === 'lose' && fx.escapeBurst) ||
                         (s.status === 'win' && fx.sealBurst);
