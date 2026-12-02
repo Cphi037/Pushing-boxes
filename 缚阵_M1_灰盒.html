@@ -1,0 +1,1978 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缚阵 · M1 灰盒 · 多边法阵</title>
+<style>
+  :root{
+    --bg:#07060c; --ink:#cdc6e6; --dim:#6f6890;
+    --accent:#a78bff; --warn:#ff3b5c; --gold:#e8c96a; --line:#241f38;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; padding:24px;
+    background:radial-gradient(circle at 50% -10%, #16112a 0%, #07060c 55%);
+    color:var(--ink);
+    font-family:"Noto Sans SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    -webkit-font-smoothing:antialiased;
+  }
+  #app{display:flex; flex-direction:column; align-items:center; gap:12px; width:min(100%, 980px)}
+  header{width:100%; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center}
+  .brand{
+    font-family:"STKaiti","KaiTi",serif; font-size:30px; letter-spacing:.22em;
+    color:#ded5ff; text-shadow:0 0 22px rgba(140,100,255,.55);
+  }
+  .brand span{
+    display:block; margin-top:2px; font-family:system-ui,sans-serif;
+    font-size:10px; letter-spacing:.3em; color:var(--dim); text-shadow:none;
+  }
+  #stage{
+    display:flex; align-items:stretch; justify-content:center;
+    gap:16px; width:100%;
+  }
+  .panel{
+    flex:0 0 auto; display:flex; flex-direction:column;
+    padding:12px; border:1px solid var(--line); border-radius:8px;
+    background:rgba(18,15,32,.55); min-height:0;
+  }
+  #levelpanel{width:150px}
+  #statpanel{width:170px; gap:16px}
+  .panel-title{font-size:10px; letter-spacing:.22em; color:var(--dim); margin-bottom:10px}
+  #boardwrap{
+    flex:1 1 auto; min-width:0; display:flex; flex-direction:column;
+    align-items:center; gap:8px;
+  }
+  .v{font-size:16px; font-variant-numeric:tabular-nums; color:#e6dfff}
+  .k{font-size:10px; letter-spacing:.18em; color:var(--dim)}
+  #area.ok{color:#e8c96a; text-shadow:0 0 12px rgba(232,201,106,.6)}
+  #escape.hot{color:#ff5a7a; text-shadow:0 0 12px rgba(255,90,122,.7)}
+  #pull.hot{color:#ff8aa0; text-shadow:0 0 10px rgba(255,90,122,.6)}
+  #escape.crit{
+    color:#ff3b5c; text-shadow:0 0 16px rgba(255,60,92,.9);
+    animation:critPulse .9s ease-in-out infinite;
+  }
+  @keyframes critPulse{
+    0%,100%{opacity:1}
+    50%{opacity:.55}
+  }
+  @media (prefers-reduced-motion: reduce){
+    #escape.crit{animation:none}
+  }
+  canvas{
+    display:block; max-width:100%; height:auto !important;
+    border-radius:6px;
+    box-shadow:0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(120,100,200,.12);
+    touch-action:none; cursor:pointer;
+  }
+  #status{
+    margin:0; min-height:22px; max-width:100%; text-align:center;
+    font-size:13px; letter-spacing:.04em; color:#b8b0d8;
+    transition:color .2s;
+  }
+  #status.ok{color:#c9b4ff}
+  #status.warn{color:#ff8aa0}
+  #status.good{color:#e8c96a}
+  #tip{
+    margin:-4px 0 0; min-height:16px; max-width:100%; text-align:center;
+    font-size:11px; letter-spacing:.04em; color:#8f86b4; transition:color .2s;
+  }
+  #tip.warn{color:#ff8aa0}
+  .levelbar{
+    display:flex; flex-direction:column; gap:6px; width:100%; margin:0;
+  }
+  .levelbar[hidden]{display:none}
+  .levelbar button{
+    width:100%; text-align:left; white-space:normal;
+    display:grid; grid-template-columns:18px 1fr; column-gap:6px; row-gap:1px;
+    align-items:baseline;
+    padding:7px 9px; font-size:11px; line-height:1.45;
+    letter-spacing:.02em; border-radius:4px;
+  }
+  .lb-index{grid-row:1 / span 2; font-size:10px; color:#8f86b4; font-variant-numeric:tabular-nums}
+  .lb-name{font-size:11.5px; color:inherit}
+  .lb-meta{grid-column:2; font-size:10px; color:#6f6890; letter-spacing:.04em}
+  .levelbar button.on{
+    color:#e6dfff; border-color:#6a5aa8;
+    background:rgba(140,110,255,.16);
+    box-shadow:0 0 12px rgba(140,110,255,.25) inset;
+  }
+  .levelnote{
+    margin-top:10px; font-size:11px; line-height:1.7; color:#5d567c;
+    letter-spacing:.04em;
+  }
+  .stat{display:flex; flex-direction:column; gap:6px; min-width:0}
+  .stat-head{display:flex; justify-content:space-between; align-items:baseline; gap:8px}
+  .stat-head .k{font-size:10px; letter-spacing:.12em; color:var(--dim)}
+  .stat-head .v{font-size:16px; font-variant-numeric:tabular-nums; color:#e6dfff}
+  .bar{
+    height:6px; border-radius:999px; overflow:hidden;
+    background:rgba(255,255,255,.06);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.03);
+  }
+  .bar i{
+    display:block; height:100%; width:0%; border-radius:inherit;
+    background:linear-gradient(90deg,#6f5cd8,#bda4ff);
+    transition:width .18s ease, background .25s;
+  }
+  .bar i.ok{background:linear-gradient(90deg,#bda4ff,#ffe08a)}
+  .bar i.hot{background:linear-gradient(90deg,#ff5a7a,#ff9aae)}
+  .bar i.crit{
+    background:linear-gradient(90deg,#ff3b5c,#ff7d98);
+    box-shadow:0 0 12px rgba(255,60,92,.6);
+  }
+  @media (max-width: 900px){
+    #app{width:100%}
+    #levelpanel{width:122px}
+    #statpanel{width:142px}
+    .panel{padding:10px}
+    .levelbar button{font-size:10px; padding:6px 7px}
+    .brand{font-size:26px}
+  }
+  @media (max-width: 700px){
+    #stage{flex-wrap:wrap; align-items:flex-start}
+    #boardwrap{order:1; flex-basis:100%}
+    #levelpanel{order:2; width:calc(50% - 8px)}
+    #statpanel{order:3; width:calc(50% - 8px)}
+    #levelbar{flex-direction:row; flex-wrap:wrap}
+    #levelbar button{width:auto}
+  }
+  footer{width:100%; display:flex; justify-content:space-between; align-items:center; gap:20px}
+  footer span{font-size:12px; color:var(--dim); letter-spacing:.08em}
+  button{
+    background:transparent; color:#9a92bb; border:1px solid var(--line);
+    padding:6px 14px; border-radius:4px; font-size:12px; letter-spacing:.1em;
+    cursor:pointer; font-family:inherit; transition:.15s;
+  }
+  button:hover{color:#e6dfff; border-color:#4b4370; background:rgba(140,110,255,.08)}
+  .legend{display:flex; gap:20px; font-size:11px; color:#5d567c; letter-spacing:.06em}
+  .legend i{display:inline-block; width:9px; height:9px; margin-right:6px; vertical-align:middle; border-radius:2px}
+  canvas{touch-action:none; cursor:pointer}
+  footer{flex-wrap:wrap}
+  .actions{display:flex; gap:8px; flex-wrap:wrap}
+  .modal{
+    position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    padding:20px; background:rgba(4,3,9,.82); backdrop-filter:blur(5px);
+  }
+  .modal[hidden]{display:none}
+  .sheet{
+    width:min(520px,100%); max-height:88vh; overflow:auto; padding:26px 30px;
+    border:1px solid #2c2544; border-radius:10px; background:#0d0a16;
+    box-shadow:0 30px 90px rgba(0,0,0,.85);
+  }
+  .sheet h2{margin:0 0 14px; font-family:"STKaiti","KaiTi",serif; font-size:26px; letter-spacing:.14em; color:#ded5ff}
+  .sheet h3{margin:18px 0 8px; font-size:12px; letter-spacing:.18em; color:#8f86b4; font-weight:600}
+  .sheet p,.sheet li{font-size:13px; line-height:1.85; color:#b8b0d8}
+  .sheet ul{margin:0; padding-left:18px}
+  .sheet b{color:#d9c8ff; font-weight:600}
+  .sheet .hint{margin:18px 0 16px; font-size:11px; color:#6f6890; letter-spacing:.06em}
+  .sheet button{width:100%; padding:9px 14px; font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">缚 阵<span id="subtitle">M1 GREYBOX · v0.2 内核 · 开阔场</span></div>
+  </header>
+
+  <div id="stage">
+    <aside id="levelpanel" class="panel">
+      <div class="panel-title">测试关卡</div>
+      <div id="levelbar" class="levelbar" hidden></div>
+      <div id="levelnote" class="levelnote"></div>
+    </aside>
+
+    <main id="boardwrap">
+      <canvas id="board"></canvas>
+      <p id="status">把符石往外推，把妖兽围进阵里</p>
+      <p id="tip"></p>
+    </main>
+
+    <aside id="statpanel" class="panel">
+      <div class="panel-title">法阵状态</div>
+      <div class="stat">
+        <div class="stat-head"><span class="k">法阵面积</span><span class="v" id="area">0 / 0</span></div>
+        <div class="bar"><i id="areabar"></i></div>
+      </div>
+      <div class="stat">
+        <div class="stat-head"><span class="k">挣脱前余步</span><span class="v" id="escape">0 步</span></div>
+        <div class="bar"><i id="escapebar"></i></div>
+      </div>
+      <div class="stat">
+        <div class="stat-head"><span class="k">距下次扯回</span><span class="v" id="pull">0 步</span></div>
+        <div class="bar"><i id="pullbar"></i></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <span>WASD / 方向键 移动　·　走向符石即推动　·　每步计入挣脱</span>
+    <div class="actions">
+      <button id="helpBtn">规则 (H)</button>
+      <button id="mute">音效: 开 (M)</button>
+      <button id="export">导出日志 (L)</button>
+      <button id="restart">重开 (R)</button>
+    </div>
+  </footer>
+
+  <div class="legend">
+    <span><i style="background:#8b7bff"></i>外圈符石</span>
+    <span><i style="background:#3a3358"></i>被包住的符石</span>
+    <span><i style="background:#ff3b5c"></i>妖兽（外环 = 距扯回）</span>
+  </div>
+
+  <div id="help" class="modal" hidden>
+    <div class="sheet">
+      <h2>缚 阵 · 规 则</h2>
+      <p>把四枚符石推成外轮廓，让法阵面积达到顶部阈值，并把妖兽围在多边形内部。</p>
+
+      <h3>每一步</h3>
+      <ul>
+        <li>WASD / 方向键移动；走进符石即推动。</li>
+        <li>成功移动或推动 = 1 步；撞墙、撞妖兽不计步。</li>
+        <li>虚线框 = 可推方向；<b>+N / −N</b> = 这步之后法阵面积的变化。</li>
+      </ul>
+
+      <h3>妖兽</h3>
+      <ul>
+        <li>每 10 步，妖兽会扯回离自己最远的一枚符石，沿它与妖兽连线夹角更小的方向挪 1 格；该方向被挡住则换下一枚。</li>
+        <li>步数越接近挣脱上限，妖兽会变深、变大、旋转加快、晃动加剧；最后 25% 步数画面轻震。</li>
+        <li>红色虚线 = 下一次扯回的目标；<b>−N</b> = 这次扯回会损失的面积。</li>
+        <li>同一步内：成阵 &gt; 挣脱失败 &gt; 扯回。</li>
+      </ul>
+
+      <h3>胜负</h3>
+      <ul>
+        <li>面积 ≥ 阈值，且妖兽在多边形内部 → 封印成功。</li>
+        <li>步数用尽 → 妖兽挣脱，失败。</li>
+      </ul>
+
+      <p class="hint" id="helpHint">参数：fuzhen_config.js · R 重开 · L 导出日志 · M 静音 · H 关闭</p>
+      <button id="helpClose">继 续</button>
+    </div>
+  </div>
+</div>
+
+<script src="fuzhen_config.js"></script>
+<script src="fuzhen_levels.js"></script>
+<script>
+(() => {
+'use strict';
+
+const CFG = window.FZ_CONFIG;
+const CFG_REQUIRED = ['level', 'view', 'timing', 'escape', 'boss', 'burst', 'audio'];
+// 关键数值路径：漏写会变成 NaN，这里提前报出来
+const CFG_PATHS = [
+  'level.threshold', 'level.escapeLimit', 'level.pullEvery',
+  'view.cellPx', 'view.pad',
+  'timing.moveTweenMs', 'timing.pushTweenMs', 'timing.pullTweenMs', 'timing.pullFxMs',
+  'timing.noticeMs', 'timing.floaterMs', 'timing.winEndDelayMs', 'timing.blockedSoundMs',
+  'timing.holdDelayMs', 'timing.holdRepeatMs', 'timing.holdBlockedMs',
+  'escape.curveExponent', 'escape.strainWindow', 'escape.strainFarRamp', 'escape.strainMin',
+  'escape.strainAmplitude', 'escape.strainWeight', 'escape.strainFreq', 'escape.intensityCap',
+  'escape.hudHotSteps', 'escape.hudCritSteps', 'escape.screenShakeFrom', 'escape.screenShakeAmp',
+  'escape.screenShakeFreq', 'escape.tremorBase', 'escape.tremorGain', 'escape.tremorFreq',
+  'escape.spinBase', 'escape.spinGain', 'escape.reducedMotionScale', 'escape.scaleGain',
+  'escape.scaleStrain', 'escape.outerGlowAt', 'escape.pullRingRadius', 'escape.pullRingWidth',
+  'escape.pullRingHotSteps', 'escape.telegraphGhostSteps',
+  'boss.baseRadius', 'boss.auraBase', 'boss.auraGrow', 'boss.pulseFreq', 'boss.pulseAmp',
+  'boss.sealRingRadius', 'boss.sealSpinBase', 'boss.sealSpinGain',
+  'burst.durationMs', 'burst.baseRadius', 'burst.growEase', 'burst.bodyGrow',
+  'burst.bodyFadePower', 'burst.flashGrow', 'burst.flashCoreFade', 'burst.flashWarmFade',
+  'burst.ringGrow', 'burst.ring2Grow', 'burst.rays',
+  'audio.master',
+];
+const CFG_FREQS = [
+  'escape.screenShakeFreq', 'escape.tremorFreq',
+];
+const configError = (msg) => {
+  const st = document.getElementById('status');
+  if (st) {
+    st.textContent = msg;
+    st.className = 'warn';
+  }
+  const cv = document.getElementById('board');
+  if (cv) cv.style.display = 'none';
+};
+const cfgGet = (path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), CFG);
+if (!CFG) {
+  configError('读取不到 fuzhen_config.js —— 请把配置文件和 HTML 放在同一目录');
+  return;
+}
+if (!CFG.level || !Array.isArray(CFG.level.rows) || !CFG.level.rows.length) {
+  configError('fuzhen_config.js 缺少 level.rows');
+  return;
+}
+const missing = CFG_REQUIRED.filter(k => !CFG[k]);
+if (missing.length) {
+  configError('fuzhen_config.js 缺少配置段：' + missing.join('、'));
+  return;
+}
+const badPaths = CFG_PATHS.filter(p => typeof cfgGet(p) !== 'number' && !Array.isArray(cfgGet(p)));
+const badFreqs = CFG_FREQS.filter(p => {
+  const v = cfgGet(p);
+  return !Array.isArray(v) || v.length < 4 ||
+    v.some(n => typeof n !== 'number' || !isFinite(n));
+});
+if (badPaths.length || badFreqs.length) {
+  configError('fuzhen_config.js 缺少或写错：' +
+    badPaths.concat(badFreqs).join('、'));
+  return;
+}
+
+// ───────────────────────────────────────────────────────────
+// 关卡包（fuzhen_levels.js 可选；没有则用 config 里的单关）
+// ───────────────────────────────────────────────────────────
+const LEVELS = (Array.isArray(window.FZ_LEVELS) && window.FZ_LEVELS.length)
+  ? window.FZ_LEVELS.slice()
+  : [{ ...CFG.level, id: 'L1', name: '默认关卡' }];
+const firstRows = LEVELS[0].rows;
+const levelBad = LEVELS.find(l =>
+  !Array.isArray(l.rows) ||
+  l.rows.length !== firstRows.length ||
+  l.rows.some(r => r.length !== firstRows[0].length) ||
+  typeof l.threshold !== 'number' ||
+  typeof l.escapeLimit !== 'number' ||
+  typeof l.pullEvery !== 'number');
+if (levelBad) {
+  configError('fuzhen_levels.js 关卡数据不完整或尺寸不一致：' + (levelBad.id || levelBad.name));
+  return;
+}
+let LEVEL = LEVELS[0];
+let levelIndex = 0;
+
+// ───────────────────────────────────────────────────────────
+// 常量与关卡（数值见 fuzhen_config.js）
+// ───────────────────────────────────────────────────────────
+const H = LEVEL.rows.length;
+const W = LEVEL.rows[0].length;
+const N = W * H;
+const FLOOR = 0, ROCK = 1;
+
+const CELL_PX = CFG.view.cellPx;
+const PAD = CFG.view.pad;
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+// ───────────────────────────────────────────────────────────
+// 音效：WebAudio 合成，无外部资源
+// ───────────────────────────────────────────────────────────
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+const audio = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ac = null;
+  let muted = lsGet('fz_muted') === '1';
+
+  function ctx() {
+    if (!AC) return null;
+    if (!ac) ac = new AC();
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+
+  function tone({ freq = 440, dur = .08, type = 'sine', gain = .04, slide = 0, delay = 0 }) {
+    const vol = gain * (CFG.audio ? CFG.audio.master : 1);
+    if (muted || vol <= 0.0001) return;
+    const a = ctx();
+    if (!a) return;
+    const t0 = a.currentTime + delay;
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(Math.max(20, freq), t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    g.connect(a.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.03);
+  }
+
+  return {
+    resume() { if (!muted) ctx(); },
+    step() { tone({ freq: 210, dur: .045, type: 'triangle', gain: .016 }); },
+    push(delta) {
+      tone({ freq: delta > 0 ? 320 : 240, dur: .085, type: 'square', gain: .018,
+             slide: delta > 0 ? 70 : -40 });
+    },
+    blocked() { tone({ freq: 105, dur: .055, type: 'sawtooth', gain: .016, slide: -25 }); },
+    pull() {
+      tone({ freq: 150, dur: .24, type: 'sawtooth', gain: .024, slide: -80 });
+      tone({ freq: 92, dur: .3, type: 'sine', gain: .018, slide: -25, delay: .05 });
+    },
+    seal() {
+      [523, 659, 784, 1047].forEach((f, i) =>
+        tone({ freq: f, dur: .32, type: 'sine', gain: .028, delay: i * .09 }));
+    },
+    fail() {
+      tone({ freq: 170, dur: .5, type: 'sawtooth', gain: .025, slide: -120 });
+      tone({ freq: 82, dur: .65, type: 'sine', gain: .03, slide: -30 });
+    },
+    toggle() { muted = !muted; lsSet('fz_muted', muted ? '1' : '0'); return muted; },
+    get muted() { return muted; },
+  };
+})();
+
+// ───────────────────────────────────────────────────────────
+// 画布
+// ───────────────────────────────────────────────────────────
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const cssW = W * CELL_PX + PAD * 2;
+const cssH = H * CELL_PX + PAD * 2;
+canvas.style.width = cssW + 'px';
+canvas.style.height = cssH + 'px';
+canvas.width = Math.round(cssW * DPR);
+canvas.height = Math.round(cssH * DPR);
+
+const el = {
+  area: document.getElementById('area'),
+  escape: document.getElementById('escape'),
+  pull: document.getElementById('pull'),
+  areabar: document.getElementById('areabar'),
+  escapebar: document.getElementById('escapebar'),
+  pullbar: document.getElementById('pullbar'),
+  status: document.getElementById('status'),
+  tip: document.getElementById('tip'),
+  levelbar: document.getElementById('levelbar'),
+  levelnote: document.getElementById('levelnote'),
+  help: document.getElementById('help'),
+  mute: document.getElementById('mute'),
+};
+
+const ix = (x, y) => y * W + x;
+const cx = (x) => PAD + x * CELL_PX + CELL_PX / 2;
+const cy = (y) => PAD + y * CELL_PX + CELL_PX / 2;
+const out = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
+
+// ───────────────────────────────────────────────────────────
+// 状态
+// ───────────────────────────────────────────────────────────
+let state = null;
+const fx = {
+  shake: 0,
+  flash: 0,
+  flashColor: '210,190,255',
+  particles: [],
+  floaters: [],
+  moves: new Map(),
+  notice: null,
+  pullFx: null,
+  endAt: 0,
+  lastBlockedSound: 0,
+  spin: 0,
+  lastRenderAt: 0,
+  escapeBurst: null,
+  sealBurst: null,
+};
+const runLogs = [];          // 本页历次试玩记录（导出后交给策划分析）
+
+let REDUCE_MOTION = false;
+try {
+  REDUCE_MOTION = !!(window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+} catch (e) {}
+
+// 统一时钟：动画时间戳与渲染帧使用同一个时钟，避免插值外推
+let CLOCK = 0;
+const tNow = () => CLOCK;
+
+function newState() {
+  const cells = new Uint8Array(N).fill(FLOOR);
+  const nodes = [];
+  let player = { x: 0, y: 0 };
+  let boss = { x: 0, y: 0 };
+
+  LEVEL.rows.forEach((row, y) => {
+    for (let x = 0; x < W; x++) {
+      const ch = row[x] || '.';
+      const i = ix(x, y);
+      if (ch === '#') cells[i] = ROCK;
+      else if (ch === 'N') nodes.push({ x, y });
+      else if (ch === 'P') player = { x, y };
+      else if (ch === 'B') boss = { x, y };
+    }
+  });
+
+  return {
+    cells, nodes, player, boss,
+    steps: 0,
+    pushes: 0,
+    pulls: [],           // { step, node, from, to, skipped }
+    actions: [],         // 每一步的记录，供复盘 / 调参
+    maxArea: 0,
+    blocked: 0,          // 撞墙 / 撞妖兽 / 推不动的次数
+    startedAt: performance.now(),
+    logDone: false,
+    threshold: LEVEL.threshold,
+    escapeLimit: LEVEL.escapeLimit,
+    lastPulled: -1,
+    status: 'play',
+    reason: '',
+  };
+}
+
+function cloneState(s) {
+  return {
+    cells: s.cells,
+    nodes: s.nodes.map(n => ({ x: n.x, y: n.y })),
+    player: { x: s.player.x, y: s.player.y },
+    boss: s.boss,
+    steps: s.steps,
+    pushes: s.pushes,
+    pulls: s.pulls.slice(),
+    actions: s.actions.slice(),
+    maxArea: s.maxArea,
+    blocked: s.blocked,
+    startedAt: s.startedAt,
+    logDone: s.logDone,
+    threshold: s.threshold,
+    escapeLimit: s.escapeLimit,
+    lastPulled: s.lastPulled,
+    status: s.status,
+    reason: '',
+  };
+}
+
+// ───────────────────────────────────────────────────────────
+// 视觉补间（只影响渲染，不影响规则）
+// ───────────────────────────────────────────────────────────
+function visNow(key, fallbackX, fallbackY, now) {
+  const m = fx.moves.get(key);
+  if (!m) return { x: fallbackX, y: fallbackY };
+  const k = Math.max(0, Math.min(1, (now - m.t0) / m.dur));
+  if (k >= 1) {
+    fx.moves.delete(key);
+    return { x: fallbackX, y: fallbackY };
+  }
+  const e = 1 - Math.pow(1 - k, 3);
+  return { x: m.x0 + (m.x1 - m.x0) * e, y: m.y0 + (m.y1 - m.y0) * e };
+}
+
+function beginMove(key, fromX, fromY, toX, toY, dur = CFG.timing.moveTweenMs) {
+  const now = tNow();
+  const from = visNow(key, fromX, fromY, now);
+  fx.moves.set(key, { x0: from.x, y0: from.y, x1: toX, y1: toY, t0: now, dur });
+}
+
+const nodeAt = (s, x, y) => s.nodes.findIndex(n => n.x === x && n.y === y);
+
+function blockedForNode(s, x, y) {
+  if (out(x, y)) return true;
+  if (s.cells[ix(x, y)] !== FLOOR) return true;
+  if (x === s.boss.x && y === s.boss.y) return true;
+  if (x === s.player.x && y === s.player.y) return true;
+  return nodeAt(s, x, y) >= 0;
+}
+
+// ───────────────────────────────────────────────────────────
+// 凸包 · 多边形面积
+// ───────────────────────────────────────────────────────────
+function hullOf(nodes) {
+  if (nodes.length < 3) return nodes.map((n, i) => ({ x: n.x, y: n.y, i }));
+  const pts = nodes.map((n, i) => ({ x: n.x, y: n.y, i }))
+    .sort((a, b) => (a.x - b.x) || (a.y - b.y));
+
+  const cross = (o, a, b) =>
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 &&
+           cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 &&
+           cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);   // 顶点（collinear 的中间节点会被剔除）
+}
+
+function signedArea(poly) {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+// 严格在凸多边形内部（边界不算）
+function insideStrict(poly, x, y) {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) <= 0) return false;
+  }
+  return true;
+}
+
+function analyze(s) {
+  const verts = hullOf(s.nodes);
+  const ids = new Set(verts.map(v => v.i));
+  if (verts.length < 3) {
+    return { poly: [], ids, areaCells: [], eff: 0, geo: 0, bossInside: false };
+  }
+  let poly = verts.map(v => ({ x: v.x, y: v.y, i: v.i }));
+  if (signedArea(poly) < 0) poly.reverse();
+
+  const areaCells = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (s.cells[ix(x, y)] !== FLOOR) continue;     // 岩壁不算
+      if (nodeAt(s, x, y) >= 0) continue;            // 推到阵内的符石也算废格
+      if (insideStrict(poly, x, y)) areaCells.push(ix(x, y));
+    }
+  }
+  return {
+    poly, ids, areaCells,
+    eff: areaCells.length,
+    geo: Math.abs(signedArea(poly)),
+    bossInside: insideStrict(poly, s.boss.x, s.boss.y),
+  };
+}
+
+// ───────────────────────────────────────────────────────────
+// 推动 / 妖兽
+// ───────────────────────────────────────────────────────────
+function legalPushes(s) {
+  const res = [];
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+    const t = { x: s.player.x + dx, y: s.player.y + dy };
+    const ni = nodeAt(s, t.x, t.y);
+    if (ni < 0) continue;
+    if (blockedForNode(s, t.x + dx, t.y + dy)) continue;
+
+    const sim = cloneState(s);
+    sim.nodes[ni].x += dx;
+    sim.nodes[ni].y += dy;
+    const delta = analyze(sim).eff - analyze(s).eff;
+    res.push({ ni, dx, dy, delta });
+  }
+  return res;
+}
+
+function bossIntent(s) {
+  // 目标：从离妖兽最远的节点开始，沿“连线夹角更小”的单轴方向扯；
+  // 若该方向被挡住，不换方向，直接顺延到下一枚节点。
+  const order = s.nodes
+    .map((n, i) => ({ i, d: Math.abs(n.x - s.boss.x) + Math.abs(n.y - s.boss.y) }))
+    .sort((a, b) => (b.d - a.d) || ((a.i === s.lastPulled ? 1 : 0) - (b.i === s.lastPulled ? 1 : 0)));
+
+  let skipped = 0;
+  for (const { i } of order) {
+    const n = s.nodes[i];
+    const dx = Math.sign(s.boss.x - n.x);
+    const dy = Math.sign(s.boss.y - n.y);
+    // 与连线夹角更小的轴：横向分量更大则走横向，否则纵向
+    const mx = Math.abs(s.boss.x - n.x) >= Math.abs(s.boss.y - n.y) ? dx : 0;
+    const my = mx === 0 ? dy : 0;
+    if (!mx && !my) { skipped++; continue; }
+    if (!blockedForNode(s, n.x + mx, n.y + my)) return { i, dx: mx, dy: my, skipped };
+    skipped++;
+  }
+  return null;
+}
+
+function applyPull(s, intent) {
+  if (!intent) return;
+  const now = tNow();
+  const n = s.nodes[intent.i];
+  const from = { x: n.x, y: n.y };
+  const before = analyze(s).eff;
+  const fromVis = visNow('n' + intent.i, n.x, n.y, now);
+
+  beginMove('n' + intent.i, n.x, n.y, n.x + intent.dx, n.y + intent.dy, CFG.timing.pullTweenMs);
+  n.x += intent.dx;
+  n.y += intent.dy;
+  const after = analyze(s).eff;
+  s.maxArea = Math.max(s.maxArea, after);
+
+  s.lastPulled = intent.i;
+  s.pulls.push({
+    step: s.steps,
+    node: intent.i,
+    from,
+    to: { x: n.x, y: n.y },
+    skipped: intent.skipped || 0,
+  });
+
+  fx.pullFx = {
+    fromX: cx(fromVis.x), fromY: cy(fromVis.y),
+    toX: cx(n.x), toY: cy(n.y),
+    start: now,
+  };
+  audio.pull();
+  burst(cx(n.x), cy(n.y), '#ff3b5c', 26);
+  fx.shake = 1;
+  fx.flash = 0.6;
+  fx.flashColor = '255,60,90';
+
+  const delta = after - before;
+  if (delta !== 0) {
+    floatText((delta > 0 ? '+' : '') + delta, cx(n.x), cy(n.y) - CELL_PX * 0.12,
+      delta > 0 ? '#c9b4ff' : '#ff8aa0');
+  }
+
+  notice(intent.skipped ? '妖兽扯回符石（最远那枚被挡住，顺延）' : '妖兽扯回了最远的符石');
+}
+
+// ───────────────────────────────────────────────────────────
+// 玩家行动
+// ───────────────────────────────────────────────────────────
+function blockedFeedback() {
+  const now = tNow();
+  if (now - fx.lastBlockedSound > CFG.timing.blockedSoundMs) {
+    audio.blocked();
+    fx.lastBlockedSound = now;
+  }
+  fx.shake = Math.max(fx.shake, .12);
+}
+
+function act(dx, dy) {
+  const s = state;
+  if (!s || s.status !== 'play') return false;
+
+  const nx = s.player.x + dx, ny = s.player.y + dy;
+  if (out(nx, ny)) {
+    s.blocked += 1;
+    blockedFeedback();
+    return false;
+  }
+
+  if (s.cells[ix(nx, ny)] !== FLOOR) { // 岩壁
+    s.blocked += 1;
+    blockedFeedback();
+    return false;
+  }
+  if (nx === s.boss.x && ny === s.boss.y) { // 妖兽
+    s.blocked += 1;
+    blockedFeedback();
+    burst(cx(nx), cy(ny), '#ff5a7a', 8);
+    fx.shake = Math.max(fx.shake, .3);
+    return false;
+  }
+
+  const ni = nodeAt(s, nx, ny);
+  if (ni >= 0) {
+    const tx = nx + dx, ty = ny + dy;
+    if (blockedForNode(s, tx, ty)) {
+      s.blocked += 1;
+      blockedFeedback();
+      notice('后面没有落脚处，推不动');
+      return false;
+    }
+    const before = analyze(s).eff;
+    beginMove('player', s.player.x, s.player.y, nx, ny, CFG.timing.pushTweenMs);
+    beginMove('n' + ni, s.nodes[ni].x, s.nodes[ni].y, tx, ty, CFG.timing.pushTweenMs);
+    s.nodes[ni].x = tx;
+    s.nodes[ni].y = ty;
+    s.player = { x: nx, y: ny };
+    s.steps += 1;
+    s.pushes += 1;
+
+    const a = analyze(s);
+    const delta = a.eff - before;
+    s.maxArea = Math.max(s.maxArea, a.eff);
+    s.actions.push({ step: s.steps, kind: 'push', dir: [dx, dy], area: a.eff, bossInside: a.bossInside, delta });
+    audio.push(delta);
+    if (delta !== 0) {
+      floatText((delta > 0 ? '+' : '') + delta, cx(tx), cy(ty) - CELL_PX * 0.12,
+        delta > 0 ? '#d9c8ff' : '#ff8aa0');
+    }
+    if (delta > 0) notice('法阵 +' + delta);
+    else if (delta === 0) notice('这一下没有撑开外轮廓');
+    else notice('法阵 ' + delta + ' —— 符石被推进了阵内');
+
+    stepBoss(s);
+    return true;
+  }
+
+  beginMove('player', s.player.x, s.player.y, nx, ny, CFG.timing.moveTweenMs);
+  s.player = { x: nx, y: ny };
+  s.steps += 1;                       // 每一格移动都算一步
+  const a = analyze(s);
+  s.maxArea = Math.max(s.maxArea, a.eff);
+  s.actions.push({ step: s.steps, kind: 'move', dir: [dx, dy], area: a.eff, bossInside: a.bossInside, delta: 0 });
+  audio.step();
+  stepBoss(s);
+  return true;
+}
+
+function isSealed(s, a) {
+  return a.eff >= s.threshold && a.bossInside;
+}
+
+// ───────────────────────────────────────────────────────────
+// 挣脱压力：全局进度 + 临近扯回的短促挣扎
+// ───────────────────────────────────────────────────────────
+function escapeProgress(s) {
+  if (!s) return 0;
+  return Math.max(0, Math.min(1, s.steps / s.escapeLimit));
+}
+
+// 前缓后急：e = p^exponent，指数越大越后置爆发
+function easeEscape(p) {
+  return Math.pow(Math.max(0, Math.min(1, p)), CFG.escape.curveExponent);
+}
+
+// 每次扯回前的最后 N 步叠加一次短促脉冲（不改变全局进度）
+function pullStrain(s) {
+  if (!s || s.status !== 'play') return 0;
+  const E = CFG.escape;
+  const per = LEVEL.pullEvery;
+  const rem = per - (s.steps % per);
+  if (rem > E.strainWindow) return 0;
+  const ramp = rem === 1 ? 1 : E.strainFarRamp;
+  return ramp * (E.strainMin + E.strainAmplitude * Math.sin(CLOCK * E.strainFreq));
+}
+
+function escapeIntensity(s) {
+  return Math.min(CFG.escape.intensityCap,
+    easeEscape(escapeProgress(s)) + CFG.escape.strainWeight * pullStrain(s));
+}
+
+// 最后一段：整块棋盘轻微抖动（只抖渲染，不影响格子判定）
+function escapeScreenOffset(s, now) {
+  const E = CFG.escape;
+  if (REDUCE_MOTION || !s || s.status !== 'play') return { x: 0, y: 0 };
+  const p = escapeProgress(s);
+  if (p < E.screenShakeFrom) return { x: 0, y: 0 };
+  const k = (p - E.screenShakeFrom) / (1 - E.screenShakeFrom);
+  const amp = E.screenShakeAmp * k * k;
+  const f = E.screenShakeFreq;
+  return {
+    x: Math.sin(now * f[0]) * amp + Math.sin(now * f[1] + 1.7) * amp * 0.35,
+    y: Math.cos(now * f[2] + 0.6) * amp * 0.8 + Math.sin(now * f[3]) * amp * 0.3,
+  };
+}
+
+const mix = (a, b, t) => a + (b - a) * t;
+const rgbaOf = (r, g, b, a) =>
+  'rgba(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ',' + a + ')';
+// 颜色比亮度更晚转向金色：前期保持紫色，接近阈值才明显发金
+const goldT = (p) => Math.pow(
+  Math.max(0, Math.min(1, p)),
+  (CFG.feedback && CFG.feedback.goldCurve) || 2.0
+);
+
+function stepBoss(s) {
+  const a = analyze(s);
+  if (isSealed(s, a)) {
+    s.status = 'win';
+    const now = tNow();
+    fx.endAt = now + CFG.timing.winEndDelayMs;
+    fx.sealBurst = { start: now, x: s.boss.x, y: s.boss.y };
+    fx.flash = 1;
+    fx.flashColor = '255,215,120';
+    audio.seal();
+    burst(cx(s.boss.x), cy(s.boss.y), '#ffe08a', 96);
+    burst(cx(s.boss.x), cy(s.boss.y), '#fff4d0', 34);
+    finalizeLog(s);
+    updateHud();
+    return;
+  }
+  if (s.steps >= s.escapeLimit) {
+    s.status = 'lose';
+    s.reason = '妖兽挣脱了法阵';
+    const now = tNow();
+    fx.endAt = now + CFG.burst.durationMs;
+    fx.escapeBurst = { start: now, x: s.boss.x, y: s.boss.y };
+    fx.flash = 0.9;
+    fx.flashColor = '255,60,90';
+    fx.shake = Math.max(fx.shake, 1.1);
+    audio.fail();
+    burst(cx(s.boss.x), cy(s.boss.y), '#ff3b5c', 96);
+    burst(cx(s.boss.x), cy(s.boss.y), '#ffd0d8', 26);
+    finalizeLog(s);
+    updateHud();
+    return;
+  }
+  if (s.steps % LEVEL.pullEvery === 0) {
+    applyPull(s, bossIntent(s));
+  }
+  updateHud();
+}
+
+// ───────────────────────────────────────────────────────────
+// 本局日志（本地收集，供试玩复盘；不联网）
+// ───────────────────────────────────────────────────────────
+function finalizeLog(s, statusOverride, reasonOverride) {
+  if (s.logDone) return;
+  s.logDone = true;
+  const a = analyze(s);
+  const log = {
+    version: 2,
+    t: new Date().toISOString(),
+    status: statusOverride || s.status,
+    reason: reasonOverride || s.reason || '',
+    steps: s.steps,
+    pushes: s.pushes,
+    idleSteps: s.steps - s.pushes,
+    blocked: s.blocked,
+    pulls: s.pulls.slice(),
+    actions: s.actions.slice(),
+    route: s.actions.map(a =>
+      ({ '-1,0': 'a', '0,-1': 'w', '0,1': 's', '1,0': 'd' })[a.dir.join(',')] || '?'
+    ).join(''),
+    maxArea: s.maxArea || a.eff,
+    durationMs: Math.round(performance.now() - s.startedAt),
+    area: a.eff,
+    bossInside: a.bossInside,
+    finalNodes: s.nodes.map(n => ({ x: n.x, y: n.y })),
+    finalPlayer: { x: s.player.x, y: s.player.y },
+    level: {
+      w: W, h: H,
+      threshold: s.threshold,
+      escapeLimit: s.escapeLimit,
+      pullEvery: LEVEL.pullEvery,
+    },
+  };
+  runLogs.push(log);
+  console.log('[缚阵] run', log);
+}
+
+function exportLogs() {
+  if (!runLogs.length) { notice('还没有可导出的对局'); return; }
+  const blob = new Blob([JSON.stringify(runLogs, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'fuzhen_runs_' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  notice('已导出 ' + runLogs.length + ' 局日志');
+}
+
+// ───────────────────────────────────────────────────────────
+// HUD
+// ───────────────────────────────────────────────────────────
+function statusText(s, a) {
+  if (s.status === 'win') return '封印已成 · 妖兽伏诛';
+  if (s.status === 'lose') return '封印失败 · ' + s.reason;
+  if (a.eff >= s.threshold) {
+    return a.bossInside ? '法阵已成' : '面积已达标 —— 把妖兽关进法阵里';
+  }
+  if (a.bossInside) {
+    return '妖兽已在阵内 —— 面积还差 ' + (s.threshold - a.eff) + ' 格';
+  }
+  return '把面积撑到 ' + s.threshold + '、把妖兽围进阵内';
+}
+
+function updateHud() {
+  const s = state;
+  if (!s) return;
+  const a = analyze(s);
+  const left = s.escapeLimit - s.steps;
+  const nextPull = LEVEL.pullEvery - (s.steps % LEVEL.pullEvery);
+  const areaRatio = Math.min(1, a.eff / Math.max(1, s.threshold));
+  const leftRatio = Math.max(0, Math.min(1, left / s.escapeLimit));
+  const pullRatio = Math.max(0, Math.min(1, 1 - nextPull / LEVEL.pullEvery));
+
+  el.area.textContent = a.eff + ' / ' + s.threshold;
+  el.area.classList.toggle('ok', a.eff >= s.threshold);
+  el.areabar.style.width = (areaRatio * 100).toFixed(1) + '%';
+  el.areabar.classList.toggle('ok', a.eff >= s.threshold);
+
+  el.escape.textContent = left + ' 步';
+  el.escape.classList.toggle('hot', left <= CFG.escape.hudHotSteps);
+  el.escape.classList.toggle('crit', left <= CFG.escape.hudCritSteps && s.status === 'play');
+  el.escapebar.style.width = (leftRatio * 100).toFixed(1) + '%';
+  el.escapebar.classList.toggle('hot', left <= CFG.escape.hudHotSteps);
+  el.escapebar.classList.toggle('crit', left <= CFG.escape.hudCritSteps && s.status === 'play');
+
+  el.pull.textContent = nextPull + ' 步';
+  el.pull.classList.toggle('hot', nextPull <= 2);
+  el.pullbar.style.width = (pullRatio * 100).toFixed(1) + '%';
+  el.pullbar.classList.toggle('hot', nextPull <= 2);
+
+  el.status.textContent = statusText(s, a);
+  el.status.className = s.status === 'win'
+    ? 'good'
+    : (isSealed(s, a) ? 'ok' : (a.eff >= s.threshold ? 'warn' : ''));
+
+  const tipOn = s.status === 'play' && fx.notice && fx.notice.until > tNow();
+  el.tip.textContent = tipOn ? fx.notice.text : '';
+  el.tip.className = tipOn ? 'warn' : '';
+}
+
+function notice(text) {
+  fx.notice = { text, until: tNow() + CFG.timing.noticeMs };
+  updateHud();
+}
+
+// ───────────────────────────────────────────────────────────
+// 粒子
+// ───────────────────────────────────────────────────────────
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1 + Math.random() * 3.4;
+    fx.particles.push({
+      x, y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: .7 + Math.random() * .5,
+      color, size: 1 + Math.random() * 2.6,
+    });
+  }
+}
+
+function floatText(text, x, y, color) {
+  fx.floaters.push({ text, x, y, color, born: tNow(), life: CFG.timing.floaterMs });
+}
+
+function stepParticles(dt) {
+  const k = Math.min(dt, 48) / 16.7;
+  for (let i = fx.particles.length - 1; i >= 0; i--) {
+    const p = fx.particles[i];
+    p.x += p.vx * k; p.y += p.vy * k;
+    p.vx *= .955; p.vy *= .955; p.vy += .05 * k;
+    p.life -= .022 * k;
+    if (p.life <= 0) fx.particles.splice(i, 1);
+  }
+}
+
+// ───────────────────────────────────────────────────────────
+// 绘制
+// ───────────────────────────────────────────────────────────
+function drawTerrain(s, x, y) {
+  const X = PAD + x * CELL_PX, Y = PAD + y * CELL_PX, S = CELL_PX;
+  if (s.cells[ix(x, y)] === ROCK) {
+    ctx.fillStyle = '#2b2440';
+    ctx.fillRect(X, Y, S, S);
+    ctx.fillStyle = 'rgba(190,175,255,.07)';
+    ctx.fillRect(X, Y, S, 5);
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.fillRect(X, Y + S - 7, S, 7);
+  } else {
+    ctx.fillStyle = '#141123';
+    ctx.fillRect(X, Y, S, S);
+    ctx.strokeStyle = 'rgba(255,255,255,.032)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(X + .5, Y + .5, S - 1, S - 1);
+  }
+}
+
+function drawArea(a, now, glow) {
+  if (!a.areaCells.length) return;
+  const p = glow || 0;
+  const c = goldT(p);
+  const pulse = .5 + .5 * Math.sin(now * .0022);
+  ctx.fillStyle = rgbaOf(
+    mix(140, 255, c),
+    mix(110, 185, c),
+    mix(255, 70, c),
+    0.12 + 0.035 * pulse + 0.10 * p
+  );
+  for (const i of a.areaCells) {
+    const x = i % W, y = (i / W) | 0;
+    ctx.fillRect(PAD + x * CELL_PX + 1, PAD + y * CELL_PX + 1, CELL_PX - 2, CELL_PX - 2);
+  }
+
+  // 接近阈值时叠一层加色金光，避免金色在暗底上发灰
+  if (p > .2) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = rgbaOf(255, 180, 60, .02 + .16 * Math.pow((p - .2) / .8, 1.6));
+    for (const i of a.areaCells) {
+      const x = i % W, y = (i / W) | 0;
+      ctx.fillRect(PAD + x * CELL_PX + 1, PAD + y * CELL_PX + 1, CELL_PX - 2, CELL_PX - 2);
+    }
+    ctx.restore();
+  }
+}
+
+function drawHull(a, now, glow) {
+  if (a.poly.length < 3) return;
+  const p = glow || 0;
+  const c = goldT(p);
+  const pts = a.poly.map(p => {
+    const v = visNow('n' + p.i, p.x, p.y, now);
+    return { x: cx(v.x), y: cy(v.y) };
+  });
+
+  ctx.save();
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.closePath();
+
+  ctx.strokeStyle = rgbaOf(mix(186, 255, c), mix(158, 210, c), mix(255, 95, c), .9 + .1 * p);
+  ctx.lineWidth = 2.5 + p;
+  ctx.shadowColor = rgbaOf(mix(150, 255, c), mix(110, 170, c), mix(255, 55, c), .95);
+  ctx.shadowBlur = 18 + 18 * p;
+  ctx.stroke();
+
+  // 柔和外晕：前期偏紫，后期偏金
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = rgbaOf(mix(230, 255, c), mix(220, 232, c), mix(255, 160, c), .2 + .24 * p);
+  ctx.lineWidth = 6 + 2.5 * p;
+  ctx.stroke();
+
+  // 接近充满时外扩暖光
+  if (p > .25) {
+    const k = (p - .25) / .75;
+    ctx.strokeStyle = rgbaOf(255, 178, 55, .04 + .16 * k);
+    ctx.lineWidth = 10 + 6 * p;
+    ctx.shadowColor = rgbaOf(255, 170, 50, .5 * k);
+    ctx.shadowBlur = 24 * k;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // 沿边流动的符文点
+  const per = 26;
+  ctx.fillStyle = rgbaOf(mix(225, 255, c), mix(210, 232, c), mix(255, 150, c), .85);
+  const n = pts.length;
+  for (let e = 0; e < n; e++) {
+    const p = pts[e], q = pts[(e + 1) % n];
+    const x1 = p.x, y1 = p.y, x2 = q.x, y2 = q.y;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.round(len / per));
+    for (let k = 1; k < steps; k++) {
+      const f = k / steps;
+      const wob = .5 + .5 * Math.sin(now * .003 + e + k);
+      ctx.globalAlpha = Math.min(1, .18 + .5 * wob + .3 * goldT(glow || 0));
+      ctx.beginPath();
+      ctx.arc(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawNode(n, i, active, now, glow) {
+  const v = visNow('n' + i, n.x, n.y, now);
+  const X = cx(v.x), Y = cy(v.y);
+  const S = CELL_PX;
+  const p = glow || 0;
+  const c = goldT(p);
+  const pulse = 1 + Math.sin(now * .004 + n.x + n.y) * .05;
+
+  ctx.save();
+  if (active) {
+    const g = ctx.createRadialGradient(X, Y, 2, X, Y, S * .62);
+    g.addColorStop(0, rgbaOf(mix(140, 255, c), mix(110, 185, c), mix(255, 70, c), .34 + .16 * p));
+    g.addColorStop(1, rgbaOf(mix(140, 255, c), mix(110, 185, c), mix(255, 70, c), 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(X - S / 2, Y - S / 2, S, S);
+  }
+
+  const r = S * .27 * pulse;
+  ctx.translate(X, Y);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = active ? '#4b3f8f' : '#241f38';
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.strokeStyle = active
+    ? rgbaOf(mix(162, 255, c), mix(145, 205, c), mix(255, 85, c), 1)
+    : '#4a4168';
+  ctx.lineWidth = 2 + (active ? 1.1 * c : 0);
+  if (active) {
+    ctx.shadowColor = rgbaOf(mix(160, 255, c), mix(130, 175, c), mix(255, 60, c), .9);
+    ctx.shadowBlur = 14 + 12 * p;
+  }
+  ctx.strokeRect(-r, -r, r * 2, r * 2);
+  ctx.shadowBlur = 0;
+  ctx.rotate(-Math.PI / 4);
+
+  ctx.strokeStyle = active ? 'rgba(235,228,255,.95)' : 'rgba(120,110,150,.6)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -r * .55); ctx.lineTo(r * .55, 0);
+  ctx.lineTo(0, r * .55); ctx.lineTo(-r * .55, 0);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function traceBossBody(X, Y, R, e) {
+  ctx.beginPath();
+  const spin = fx.spin;
+  for (let i = 0; i <= 28; i++) {
+    const a = i / 28 * Math.PI * 2;
+    // 以 (a - spin) 采样，确保整体刚体旋转而不是波形漂移
+    const r = R * (1
+      + (.10 + .08 * e) * Math.sin(3 * (a - spin) + 1.1)
+      + .045 * Math.sin(5 * (a - spin) + 2.3));
+    const px = X + Math.cos(a) * r, py = Y + Math.sin(a) * r;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+}
+
+function drawBoss(s, t, inside) {
+  const E = CFG.escape;
+  const p = escapeProgress(s);
+  const e = easeEscape(p);
+  const strain = pullStrain(s);
+  const I = escapeIntensity(s);
+
+  // 本体震颤：越接近挣脱越明显；低频摆动，避免糊成一片
+  const tremor = REDUCE_MOTION ? 0 : (E.tremorBase + E.tremorGain * I);
+  const tf = E.tremorFreq;
+  const tx = Math.sin(t * tf[0]) * 0.62 + Math.sin(t * tf[1] + 1.3) * 0.38;
+  const ty = Math.cos(t * tf[2] + 0.7) * 0.62 + Math.sin(t * tf[3] + 2.1) * 0.38;
+  const X = cx(s.boss.x) + tx * tremor;
+  const Y = cy(s.boss.y) + ty * tremor;
+
+  const pulse = 1 + Math.sin(t * CFG.boss.pulseFreq) * CFG.boss.pulseAmp;
+  const scale = 1 + E.scaleGain * e + E.scaleStrain * strain;
+  const R = CELL_PX * CFG.boss.baseRadius * pulse * scale;
+
+  ctx.save();
+
+  // 光晕：颜色逐渐压深、范围扩大
+  const auraR = CELL_PX * (CFG.boss.auraBase + CFG.boss.auraGrow * e);
+  const aura = ctx.createRadialGradient(X, Y, 2, X, Y, auraR);
+  aura.addColorStop(0, rgbaOf(mix(255, 150, e), mix(40, 0, e), mix(80, 24, e), .20 + .18 * e));
+  aura.addColorStop(1, rgbaOf(150, 0, 30, 0));
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(X, Y, auraR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 本体
+  traceBossBody(X, Y, R, e);
+  ctx.fillStyle = rgbaOf(mix(18, 5, e), mix(10, 2, e), mix(24, 6, e), 1);
+  ctx.fill();
+
+  // 外壳边缘：亮红 → 深红
+  traceBossBody(X, Y, R, e);
+  ctx.strokeStyle = rgbaOf(mix(255, 170, e), mix(60, 12, e), mix(90, 30, e), .5 + .38 * e);
+  ctx.lineWidth = 1.5;
+  if (e > .5) {
+    ctx.shadowColor = 'rgba(230,20,55,.85)';
+    ctx.shadowBlur = 4 + 10 * e;
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // 眼：颜色压深，辉光随进度变强
+  ctx.fillStyle = rgbaOf(mix(255, 155, e), mix(59, 14, e), mix(92, 32, e), 1);
+  ctx.shadowColor = rgbaOf(mix(255, 60, e), mix(59, 10, e), mix(92, 26, e), .95);
+  ctx.shadowBlur = 14 + 18 * e;
+  const er = 1 + .18 * e;
+  ctx.beginPath();
+  ctx.ellipse(X, Y - 2, 7 * er, 4.5 * er, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // 即将挣脱：外沿透出赤光
+  if (e > E.outerGlowAt) {
+    const k = (e - E.outerGlowAt) / (1 - E.outerGlowAt);
+    ctx.beginPath();
+    ctx.arc(X, Y, R * 1.14, 0, Math.PI * 2);
+    ctx.strokeStyle = rgbaOf(255, mix(50, 20, k), mix(80, 45, k), .12 + .3 * k);
+    ctx.lineWidth = 1.5 + 2.2 * k;
+    ctx.shadowColor = 'rgba(255,20,50,.9)';
+    ctx.shadowBlur = 8 + 12 * k;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // 被围在阵内：封印环，随挣脱进度越转越快
+  if (inside) {
+    ctx.strokeStyle = 'rgba(190,160,255,.65)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 7]);
+    ctx.lineDashOffset = -(t * (CFG.boss.sealSpinBase + CFG.boss.sealSpinGain * e));
+    ctx.beginPath();
+    ctx.arc(X, Y, CELL_PX * CFG.boss.sealRingRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+  }
+
+  // 距下一次扯回的充能环（每走一步填充）
+  if (s.status === 'play') {
+    const per = LEVEL.pullEvery;
+    const filled = s.steps % per;
+    const rem = per - filled;
+    const prog = filled / per;
+    const R2 = CELL_PX * E.pullRingRadius;
+
+    ctx.beginPath();
+    ctx.arc(X, Y, R2, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,70,100,.13)';
+    ctx.lineWidth = E.pullRingWidth;
+    ctx.stroke();
+
+    if (prog > 0) {
+      const hot = rem <= E.pullRingHotSteps;
+      ctx.beginPath();
+      ctx.arc(X, Y, R2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.strokeStyle = hot ? 'rgba(255,80,110,.95)' : 'rgba(255,90,120,.45)';
+      ctx.lineWidth = E.pullRingWidth;
+      if (hot) { ctx.shadowColor = 'rgba(255,60,90,.9)'; ctx.shadowBlur = 10; }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+  ctx.restore();
+}
+
+function drawEscapeBurst(now) {
+  const b = fx.escapeBurst;
+  if (!b) return;
+  const B = CFG.burst;
+  const k = Math.max(0, Math.min(1, (now - b.start) / B.durationMs));
+  if (k >= 1) { fx.escapeBurst = null; return; }
+
+  const e = Math.pow(k, B.growEase);          // 先急后缓
+  const X = cx(b.x), Y = cy(b.y);
+  const R0 = CELL_PX * B.baseRadius;
+  const fade = 1 - k;
+
+  ctx.save();
+
+  // 中心爆闪：白热 → 赤红
+  const flashR = R0 * (1 + B.flashGrow * e);
+  const flashCore = Math.max(0, 1 - k / B.flashCoreFade);
+  const fg = ctx.createRadialGradient(X, Y, 1, X, Y, flashR);
+  fg.addColorStop(0, 'rgba(255,245,248,' + (.95 * flashCore) + ')');
+  fg.addColorStop(.28, 'rgba(255,140,160,' + (.7 * Math.max(0, 1 - k / B.flashWarmFade)) + ')');
+  fg.addColorStop(.65, 'rgba(200,30,60,' + (.32 * fade) + ')');
+  fg.addColorStop(1, 'rgba(80,0,20,0)');
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(X, Y, flashR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 妖兽轮廓急速扩大（低抖动，保持可读）
+  const R = R0 * (1 + B.bodyGrow * e);
+  const bodyFade = Math.pow(fade, B.bodyFadePower);
+  const g = ctx.createRadialGradient(X, Y, R * .1, X, Y, Math.max(1, R));
+  g.addColorStop(0, 'rgba(255,150,168,' + (.30 * bodyFade) + ')');
+  g.addColorStop(.55, 'rgba(160,10,35,' + (.34 * bodyFade) + ')');
+  g.addColorStop(1, 'rgba(40,0,10,' + (.10 * bodyFade) + ')');
+  traceBossBody(X, Y, R, .2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,115,140,' + (.8 * bodyFade) + ')';
+  ctx.lineWidth = 2 + 2.5 * fade;
+  ctx.shadowColor = 'rgba(255,40,70,.95)';
+  ctx.shadowBlur = 26 * fade;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // 冲击波
+  const ringR = R0 * (1 + B.ringGrow * e);
+  ctx.strokeStyle = 'rgba(255,120,145,' + (.72 * fade) + ')';
+  ctx.lineWidth = 1 + 6 * fade;
+  ctx.beginPath();
+  ctx.arc(X, Y, ringR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const ring2 = R0 * (1 + B.ring2Grow * e);
+  ctx.strokeStyle = 'rgba(255,205,218,' + (.32 * fade) + ')';
+  ctx.lineWidth = 1 + 2 * fade;
+  ctx.beginPath();
+  ctx.arc(X, Y, ring2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 放射线
+  ctx.strokeStyle = 'rgba(255,130,150,' + (.34 * fade) + ')';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < B.rays; i++) {
+    const a = i / B.rays * Math.PI * 2 + fx.spin * .2;
+    ctx.beginPath();
+    ctx.moveTo(X + Math.cos(a) * R * 1.05, Y + Math.sin(a) * R * 1.05);
+    ctx.lineTo(X + Math.cos(a) * ringR, Y + Math.sin(a) * ringR);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawSealBurst(now) {
+  const b = fx.sealBurst;
+  if (!b) return;
+  const B = CFG.burst;
+  const k = Math.max(0, Math.min(1, (now - b.start) / CFG.timing.winEndDelayMs));
+  if (k >= 1) { fx.sealBurst = null; return; }
+
+  const e = Math.pow(k, B.growEase);
+  const X = cx(b.x), Y = cy(b.y);
+  const R0 = CELL_PX * B.baseRadius;
+  const fade = 1 - k;
+
+  ctx.save();
+
+  // 白金色核心
+  const flashR = R0 * (1 + B.flashGrow * e);
+  const flashCore = Math.max(0, 1 - k / B.flashCoreFade);
+  const fg = ctx.createRadialGradient(X, Y, 1, X, Y, flashR);
+  fg.addColorStop(0, 'rgba(255,252,240,' + (.95 * flashCore) + ')');
+  fg.addColorStop(.3, 'rgba(255,228,150,' + (.8 * Math.max(0, 1 - k / B.flashWarmFade)) + ')');
+  fg.addColorStop(.68, 'rgba(230,165,50,' + (.34 * fade) + ')');
+  fg.addColorStop(1, 'rgba(120,70,10,0)');
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(X, Y, flashR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 金色妖兽轮廓向外扩张
+  const R = R0 * (1 + B.bodyGrow * e * .9);
+  const bodyFade = Math.pow(fade, 1.5);
+  const g = ctx.createRadialGradient(X, Y, R * .1, X, Y, Math.max(1, R));
+  g.addColorStop(0, 'rgba(255,240,180,' + (.42 * bodyFade) + ')');
+  g.addColorStop(.55, 'rgba(220,160,40,' + (.38 * bodyFade) + ')');
+  g.addColorStop(1, 'rgba(90,50,0,' + (.12 * bodyFade) + ')');
+  traceBossBody(X, Y, R, .2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,225,140,' + (.9 * bodyFade) + ')';
+  ctx.lineWidth = 2 + 2.5 * fade;
+  ctx.shadowColor = 'rgba(255,210,110,.95)';
+  ctx.shadowBlur = 30 * fade;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // 金色冲击波
+  const ringR = R0 * (1 + B.ringGrow * e);
+  ctx.strokeStyle = 'rgba(255,220,130,' + (.8 * fade) + ')';
+  ctx.lineWidth = 1 + 6 * fade;
+  ctx.beginPath();
+  ctx.arc(X, Y, ringR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const ring2 = R0 * (1 + B.ring2Grow * e);
+  ctx.strokeStyle = 'rgba(255,245,210,' + (.4 * fade) + ')';
+  ctx.lineWidth = 1 + 2 * fade;
+  ctx.beginPath();
+  ctx.arc(X, Y, ring2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 金色放射线
+  ctx.strokeStyle = 'rgba(255,225,150,' + (.42 * fade) + ')';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < B.rays; i++) {
+    const a = i / B.rays * Math.PI * 2 + fx.spin * .2;
+    ctx.beginPath();
+    ctx.moveTo(X + Math.cos(a) * R * 1.05, Y + Math.sin(a) * R * 1.05);
+    ctx.lineTo(X + Math.cos(a) * ringR, Y + Math.sin(a) * ringR);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawPullFx(now) {
+  const p = fx.pullFx;
+  if (!p) return;
+  const k = Math.max(0, (now - p.start) / CFG.timing.pullFxMs);
+  if (k >= 1) { fx.pullFx = null; return; }
+  const e = 1 - Math.pow(1 - k, 3);
+
+  ctx.save();
+
+  // 原位置的残影
+  ctx.save();
+  ctx.globalAlpha = .6 * (1 - k);
+  ctx.strokeStyle = '#ff8aa0';
+  ctx.lineWidth = 2;
+  ctx.translate(p.fromX, p.fromY);
+  ctx.rotate(Math.PI / 4);
+  const g = CELL_PX * .27;
+  ctx.strokeRect(-g, -g, g * 2, g * 2);
+  ctx.restore();
+
+  // 扯回的轨迹
+  ctx.globalAlpha = .85 * (1 - k * .6);
+  ctx.strokeStyle = 'rgba(255,80,110,.9)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(p.fromX, p.fromY);
+  ctx.lineTo(p.toX, p.toY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 落点扩散环
+  ctx.globalAlpha = .9 * (1 - k);
+  ctx.beginPath();
+  ctx.arc(p.toX, p.toY, CELL_PX * .3 + CELL_PX * .45 * e, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlayer(s, now) {
+  const v = visNow('player', s.player.x, s.player.y, now);
+  const X = cx(v.x), Y = cy(v.y);
+  const pulse = 1 + Math.sin(now * .006) * .05;
+  ctx.save();
+  const g = ctx.createRadialGradient(X, Y, 1, X, Y, CELL_PX * .55);
+  g.addColorStop(0, 'rgba(215,242,255,.95)');
+  g.addColorStop(.35, 'rgba(130,190,255,.5)');
+  g.addColorStop(1, 'rgba(110,160,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(X, Y, CELL_PX * .55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#eaf6ff';
+  ctx.beginPath();
+  ctx.arc(X, Y, CELL_PX * .14 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPreviews(s) {
+  const pushes = legalPushes(s);
+  for (const p of pushes) {
+    const n = s.nodes[p.ni];
+    const X = cx(n.x + p.dx), Y = cy(n.y + p.dy);
+
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = p.delta > 0 ? 'rgba(190,160,255,.8)' : 'rgba(140,140,160,.5)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(X - CELL_PX * .3, Y - CELL_PX * .3, CELL_PX * .6, CELL_PX * .6);
+    ctx.restore();
+
+    if (p.delta === 0) continue;
+    const label = (p.delta > 0 ? '+' : '') + p.delta;
+    ctx.save();
+    ctx.font = '600 13px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = p.delta > 0 ? '#d9c8ff' : '#ff8aa0';
+    ctx.shadowColor = 'rgba(0,0,0,.9)';
+    ctx.shadowBlur = 6;
+    ctx.fillText(label, X, Y - CELL_PX * .38);
+    ctx.restore();
+  }
+}
+
+function drawTelegraph(s, now, effBefore) {
+  const intent = bossIntent(s);
+  if (!intent) return;
+  const n = s.nodes[intent.i];
+  const v = visNow('n' + intent.i, n.x, n.y, now);
+  const X1 = cx(s.boss.x), Y1 = cy(s.boss.y);
+  const X2 = cx(v.x), Y2 = cy(v.y);
+  const pulse = .5 + .5 * Math.sin(now * .007);
+
+  // 扯回后的面积变化（确定性，可直接预告）
+  const sim = cloneState(s);
+  sim.nodes[intent.i].x += intent.dx;
+  sim.nodes[intent.i].y += intent.dy;
+  const simA = analyze(sim);
+  const delta = simA.eff - effBefore;
+
+  ctx.save();
+
+  // 快被扯回时，用残影画出扯回后的法阵轮廓，并标出面积变化
+  const rem = LEVEL.pullEvery - (s.steps % LEVEL.pullEvery);
+  const soon = rem <= CFG.escape.telegraphGhostSteps;
+  if (soon && simA.poly.length >= 3) {
+    ctx.beginPath();
+    simA.poly.forEach((p, i) => {
+      const px = cx(p.x), py = cy(p.y);
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255,80,110,' + (.16 + .12 * pulse) + ')';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([2, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const showDelta = soon;
+  ctx.strokeStyle = 'rgba(255,60,92,' + (.25 + .45 * pulse) + ')';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([3, 7]);
+  ctx.beginPath();
+  ctx.moveTo(X1, Y1);
+  ctx.lineTo(X2, Y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 目标环
+  ctx.strokeStyle = 'rgba(255,90,120,' + (.35 + .4 * pulse) + ')';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(X2, Y2, CELL_PX * .33 + 2 * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 目标点
+  ctx.fillStyle = 'rgba(255,90,120,' + (.5 + .4 * pulse) + ')';
+  ctx.beginPath();
+  ctx.arc(X2, Y2, 5 + 2 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 扯回方向
+  const ax = cx(n.x + intent.dx), ay = cy(n.y + intent.dy);
+  ctx.strokeStyle = 'rgba(255,60,92,' + (.4 + .3 * pulse) + ')';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(X2, Y2);
+  ctx.lineTo(ax, ay);
+  ctx.stroke();
+
+  // 面积变化标签（放在下方，避免与推动预览的 +N 重叠）
+  if (showDelta && delta !== 0) {
+    ctx.font = '600 10px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = delta < 0 ? '#ff8aa0' : '#c9b4ff';
+    ctx.shadowColor = 'rgba(0,0,0,.9)';
+    ctx.shadowBlur = 6;
+    ctx.fillText('扯回 ' + (delta > 0 ? '+' : '') + delta, X2, Y2 + CELL_PX * .42);
+  }
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of fx.particles) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFloaters(now) {
+  for (let i = fx.floaters.length - 1; i >= 0; i--) {
+    const f = fx.floaters[i];
+    const k = (now - f.born) / f.life;
+    if (k >= 1) { fx.floaters.splice(i, 1); continue; }
+    const yy = f.y - 20 * (1 - Math.pow(1 - k, 2));
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.font = '600 14px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = 'rgba(0,0,0,.9)';
+    ctx.shadowBlur = 6;
+    ctx.fillText(f.text, f.x, yy);
+    ctx.restore();
+  }
+}
+
+function drawEnd(s) {
+  ctx.fillStyle = 'rgba(6,5,12,.82)';
+  ctx.fillRect(0, 0, cssW, cssH);
+  ctx.save();
+  ctx.textAlign = 'center';
+  const win = s.status === 'win';
+  ctx.fillStyle = win ? '#e8c96a' : '#ff5a7a';
+  ctx.shadowColor = win ? 'rgba(232,201,106,.6)' : 'rgba(255,90,122,.5)';
+  ctx.shadowBlur = 24;
+  ctx.font = '600 34px "STKaiti","KaiTi",serif';
+  ctx.fillText(win ? '封 印 · 成' : '封 印 · 败', cssW / 2, cssH / 2 - 4);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#9a93b8';
+  ctx.font = '14px system-ui,sans-serif';
+  const sub = win
+    ? '法阵覆盖 ' + analyze(s).eff + ' 格'
+    : (s.reason || '封印未完');
+  ctx.fillText(sub, cssW / 2, cssH / 2 + 28);
+  ctx.fillStyle = '#6f6890';
+  ctx.fillText('按 R 重开本关', cssW / 2, cssH / 2 + 56);
+  ctx.restore();
+}
+
+function render(now) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#08070d';
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const s = state;
+  const a = analyze(s);
+
+  // 旋转速度随挣脱进度加快；累积角度避免跳变
+  const rdt = Math.max(0, Math.min(now - fx.lastRenderAt, 48));
+  fx.lastRenderAt = now;
+  const motionScale = REDUCE_MOTION ? CFG.escape.reducedMotionScale : 1;
+  fx.spin += rdt * (CFG.escape.spinBase + CFG.escape.spinGain * Math.min(1, escapeIntensity(s))) * motionScale;
+
+  ctx.save();
+  if (fx.shake > .01) {
+    ctx.translate((Math.random() - .5) * fx.shake * 8, (Math.random() - .5) * fx.shake * 8);
+  }
+  const esc = escapeScreenOffset(s, now);
+  if (esc.x || esc.y) ctx.translate(esc.x, esc.y);
+
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) drawTerrain(s, x, y);
+
+  // 面积越接近阈值，法阵线 / 面积 / 符石外缘越偏金色、越亮
+  const glow = Math.max(0, Math.min(1, a.eff / Math.max(1, s.threshold)));
+
+  drawArea(a, now, glow);
+  drawHull(a, now, glow);
+  drawPullFx(now);
+  if (s.status === 'play') drawTelegraph(s, now, a.eff);
+  // 爆炸/封印动画期间由对应轮廓代替本体
+  const burstOwnsBoss = (s.status === 'lose' && fx.escapeBurst) ||
+                        (s.status === 'win' && fx.sealBurst);
+  if (!burstOwnsBoss) drawBoss(s, now, a.bossInside);
+
+  s.nodes.forEach((n, i) => drawNode(n, i, a.ids.has(i), now, glow));
+  drawPlayer(s, now);
+  drawEscapeBurst(now);
+  drawSealBurst(now);
+
+  if (s.status === 'play') drawPreviews(s);
+  drawParticles();
+  drawFloaters(now);
+
+  ctx.restore();
+
+  if (fx.flash > .01) {
+    ctx.fillStyle = 'rgba(' + fx.flashColor + ',' + (fx.flash * .18) + ')';
+    ctx.fillRect(0, 0, cssW, cssH);
+  }
+  if (s.status !== 'play' && now >= fx.endAt) drawEnd(s);
+
+  fx.shake *= .88; if (fx.shake < .01) fx.shake = 0;
+  fx.flash *= .9;  if (fx.flash < .01) fx.flash = 0;
+
+  if (fx.notice && now > fx.notice.until) { fx.notice = null; updateHud(); }
+}
+
+// ───────────────────────────────────────────────────────────
+// 输入 / 主循环
+// ───────────────────────────────────────────────────────────
+const DIRS = {
+  arrowup: [0, -1], w: [0, -1],
+  arrowdown: [0, 1], s: [0, 1],
+  arrowleft: [-1, 0], a: [-1, 0],
+  arrowright: [1, 0], d: [1, 0],
+};
+const held = new Map();      // key -> { dx, dy, nextAt }
+const heldOrder = [];
+
+function setHelp(open) {
+  el.help.hidden = !open;
+  if (open) {
+    held.clear();
+    heldOrder.length = 0;
+  }
+}
+
+function toggleMute() {
+  audio.toggle();
+  el.mute.textContent = '音效: ' + (audio.muted ? '关' : '开') + ' (M)';
+}
+
+// ───────────────────────────────────────────────────────────
+// 测试关卡切换
+// ───────────────────────────────────────────────────────────
+const brandSub = (typeof document.querySelector === 'function')
+  ? document.querySelector('.brand span')
+  : null;
+
+function updateLevelLabel() {
+  if (brandSub) {
+    brandSub.textContent = 'M1 GREYBOX · v0.2 内核 · ' + (LEVEL.name || LEVEL.id || '测试关');
+  }
+  if (el.levelnote) {
+    el.levelnote.textContent = LEVEL.note || '';
+  }
+  if (!el.levelbar || typeof el.levelbar.querySelectorAll !== 'function') return;
+  [...el.levelbar.querySelectorAll('button')].forEach((b, i) =>
+    b.classList.toggle('on', i === levelIndex));
+}
+
+function buildLevelBar() {
+  const hint = document.getElementById('helpHint');
+  if (hint && LEVELS.length > 1) {
+    hint.textContent = '1–' + LEVELS.length + ' 切换测试关 · R 重开 · L 导出日志 · M 静音 · H 关闭';
+  }
+  if (!el.levelbar || typeof el.levelbar.appendChild !== 'function') return;
+  if (LEVELS.length <= 1) { el.levelbar.hidden = true; return; }
+  el.levelbar.hidden = false;
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = lv.note || '';
+    const parts = String(lv.name || lv.id || ('关卡' + (i + 1))).split(' · ');
+    const idx = document.createElement('span');
+    idx.className = 'lb-index';
+    idx.textContent = String(i + 1).padStart(2, '0');
+    const nm = document.createElement('span');
+    nm.className = 'lb-name';
+    nm.textContent = parts[0];
+    b.appendChild(idx);
+    b.appendChild(nm);
+    if (parts.length > 1) {
+      const meta = document.createElement('span');
+      meta.className = 'lb-meta';
+      meta.textContent = parts.slice(1).join(' · ');
+      b.appendChild(meta);
+    }
+    b.addEventListener('click', () => setLevel(i));
+    el.levelbar.appendChild(b);
+  });
+  updateLevelLabel();
+}
+
+function setLevel(i) {
+  if (i < 0 || i >= LEVELS.length || i === levelIndex) return;
+  if (state && state.status === 'play' && state.steps > 0) {
+    finalizeLog(state, 'abandoned', '切换关卡');
+  }
+  levelIndex = i;
+  LEVEL = LEVELS[i];
+  restart();
+  updateLevelLabel();
+}
+
+// 长按连续移动：首次 160ms，之后 88ms 一步；撞墙后放慢
+function stepHeld(now) {
+  if (!state || state.status !== 'play' || !el.help.hidden) return;
+  if (!heldOrder.length) return;
+  const k = heldOrder[heldOrder.length - 1];
+  const h = held.get(k);
+  if (!h || now < h.nextAt) return;
+  const moved = act(h.dx, h.dy);
+  h.nextAt = now + (moved ? CFG.timing.holdRepeatMs : CFG.timing.holdBlockedMs);
+}
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k.startsWith('arrow') || k === ' ') e.preventDefault();
+  audio.resume();
+  if (!state) return;
+
+  if (k === 'escape') {
+    if (!el.help.hidden) { setHelp(false); e.preventDefault(); }
+    return;
+  }
+  if (k === 'h' || k === '?') {
+    setHelp(el.help.hidden);
+    e.preventDefault();
+    return;
+  }
+
+  // 全局键：规则面板打开时也可用
+  if (k === 'r') { restart(); return; }
+  if (k === 'l') { exportLogs(); return; }
+  if (k === 'm') { toggleMute(); return; }
+
+  if (!el.help.hidden) return;     // 规则面板打开时，屏蔽移动
+
+  // 数字键切测试关（结算界面也可用）
+  if (/^[1-9]$/.test(k)) {
+    const idx = +k - 1;
+    if (idx < LEVELS.length) { setLevel(idx); return; }
+  }
+
+  if (state.status !== 'play') return;
+
+  const d = DIRS[k];
+  if (!d) return;
+  if (e.repeat) return;            // 长按由 stepHeld 接管
+  if (!held.has(k)) {
+    held.set(k, { dx: d[0], dy: d[1], nextAt: tNow() + CFG.timing.holdDelayMs });
+    heldOrder.push(k);
+  }
+  act(d[0], d[1]);
+});
+
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  held.delete(k);
+  const i = heldOrder.indexOf(k);
+  if (i >= 0) heldOrder.splice(i, 1);
+});
+
+window.addEventListener('blur', () => {
+  held.clear();
+  heldOrder.length = 0;
+});
+
+// 点击/触摸相邻格：移动或推动，方便无键盘试玩
+canvas.addEventListener('pointerdown', (e) => {
+  audio.resume();
+  if (!state || state.status !== 'play' || !el.help.hidden) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const px = (e.clientX - rect.left) * (cssW / rect.width);
+  const py = (e.clientY - rect.top) * (cssH / rect.height);
+  const gx = Math.floor((px - PAD) / CELL_PX);
+  const gy = Math.floor((py - PAD) / CELL_PX);
+  if (out(gx, gy)) return;
+  const dx = gx - state.player.x;
+  const dy = gy - state.player.y;
+  if (Math.abs(dx) + Math.abs(dy) === 1) act(dx, dy);
+});
+
+window.addEventListener('pointerdown', () => audio.resume(), { once: true });
+
+document.getElementById('restart').addEventListener('click', restart);
+document.getElementById('export').addEventListener('click', exportLogs);
+document.getElementById('helpBtn').addEventListener('click', () => setHelp(true));
+document.getElementById('helpClose').addEventListener('click', () => setHelp(false));
+el.mute.addEventListener('click', toggleMute);
+el.help.addEventListener('click', (e) => { if (e.target === el.help) setHelp(false); });
+el.mute.textContent = '音效: ' + (audio.muted ? '关' : '开') + ' (M)';
+
+function restart() {
+  setHelp(false);
+  if (state && state.status === 'play' && state.steps > 0) {
+    finalizeLog(state, 'abandoned', '玩家重开');
+  }
+  state = newState();
+  state.maxArea = analyze(state).eff;
+  fx.particles.length = 0;
+  fx.floaters.length = 0;
+  fx.moves.clear();
+  fx.shake = 0;
+  fx.flash = 0;
+  fx.flashColor = '210,190,255';
+  fx.notice = null;
+  fx.pullFx = null;
+  fx.endAt = 0;
+  fx.lastBlockedSound = 0;
+  fx.spin = 0;
+  fx.escapeBurst = null;
+  fx.sealBurst = null;
+  fx.lastRenderAt = 0;
+  held.clear();
+  heldOrder.length = 0;
+  updateHud();
+}
+
+let last = performance.now();
+function frame(now) {
+  // 逻辑时钟按帧累积并封顶：标签页切回时不跳变，虚拟时间下也稳定
+  const dt = Math.max(0, Math.min(now - last, 48));
+  last = now;
+  CLOCK += dt;
+  stepHeld(CLOCK);
+  stepParticles(dt);
+  render(CLOCK);
+  requestAnimationFrame(frame);
+}
+
+restart();
+buildLevelBar();
+requestAnimationFrame(frame);
+
+// 调试/调参钩子：控制台可用 __fz.state 查看局面
+window.__fz = {
+  W, H, LEVELS, cloneState, newState, setLevel,
+  act, restart, render, analyze, isSealed, bossIntent, exportLogs, audio, setHelp, updateHud,
+  get LEVEL() { return LEVEL; },
+  get levelIndex() { return levelIndex; },
+  get state() { return state; },
+  set state(v) { state = v; },
+  get logs() { return runLogs; },
+  get clock() { return CLOCK; },
+  advance(ms) { CLOCK += ms; },
+};
+
+})();
+</script>
+</body>
+</html>
